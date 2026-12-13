@@ -19,7 +19,11 @@ library OracleLib {
             uint80 answeredInRound
         ) = chainlinkFeed.latestRoundData();
 
-        if (updatedAt == 0 || answeredInRound < roundId) {
+        if (
+            updatedAt == 0 ||
+            updatedAt > block.timestamp ||
+            answeredInRound < roundId
+        ) {
             revert OracleLib__StalePrice();
         }
         uint256 secondsSince = block.timestamp - updatedAt;

@@ -39,11 +39,13 @@ contract MockV3Aggregator is AggregatorV3Interface {
     uint8 private immutable i_decimals;
     int256 private s_answer;
     uint80 private s_roundId;
+    uint256 private s_updatedAt;
 
     constructor(uint8 decimals_, int256 initialAnswer) {
         i_decimals = decimals_;
         s_answer = initialAnswer;
         s_roundId = 1;
+        s_updatedAt = block.timestamp;
     }
 
     function decimals() external view override returns (uint8) {
@@ -66,7 +68,7 @@ contract MockV3Aggregator is AggregatorV3Interface {
         override
         returns (uint80, int256, uint256, uint256, uint80)
     {
-        return (roundId, s_answer, block.timestamp, block.timestamp, roundId);
+        return (roundId, s_answer, s_updatedAt, s_updatedAt, roundId);
     }
 
     function latestRoundData()
@@ -75,18 +77,17 @@ contract MockV3Aggregator is AggregatorV3Interface {
         override
         returns (uint80, int256, uint256, uint256, uint80)
     {
-        return (
-            s_roundId,
-            s_answer,
-            block.timestamp,
-            block.timestamp,
-            s_roundId
-        );
+        return (s_roundId, s_answer, s_updatedAt, s_updatedAt, s_roundId);
     }
 
     function updateAnswer(int256 newAnswer) external {
         s_answer = newAnswer;
         s_roundId++;
+        s_updatedAt = block.timestamp;
+    }
+
+    function setUpdatedAt(uint256 timestamp) external {
+        s_updatedAt = timestamp;
     }
 }
 
@@ -453,6 +454,28 @@ contract StablecoinTest is Test {
         ethUsdPriceFeed.updateAnswer(1000e8);
 
         assertLt(engine.getHealthFactor(USER), 1 ether);
+    }
+    function testRevertsWhenPriceFeedIsStale() public {
+        // Move blockchain time forward
+        vm.warp(10 hours);
+
+        // Set oracle timestamp 4 hours in the past
+        ethUsdPriceFeed.setUpdatedAt(block.timestamp - 4 hours);
+
+        // Expect stale price error
+        vm.expectRevert(abi.encodeWithSignature("OracleLib__StalePrice()"));
+
+        engine.getUsdValue(address(weth), 1 ether);
+    }
+
+    function testRevertsWhenPriceFeedTimestampIsInFuture() public {
+        vm.warp(10 hours);
+
+        ethUsdPriceFeed.setUpdatedAt(block.timestamp + 1 hours);
+
+        vm.expectRevert(abi.encodeWithSignature("OracleLib__StalePrice()"));
+
+        engine.getUsdValue(address(weth), 1 ether);
     }
 
     // ======================================
